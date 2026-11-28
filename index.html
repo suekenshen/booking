@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>民宿預約管理系統（五房版）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #1e293b;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .sticky-col {
+      position: sticky;
+      left: 0;
+      z-index: 10;
+      background-color: inherit;
+    }
+    .sticky-col-shadow {
+      box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.08);
+    }
+  </style>
+</head>
+<body class="pb-24 md:pb-10">
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-6xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-teal-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">
+          宿
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-800 leading-tight">民宿預約管理表</h1>
+          <p class="text-[11px] text-slate-500">201 / 202 / 203 / 301 / 302（共 5 間・16 人）</p>
+        </div>
+      </div>
+
+      <!-- 視圖切換與功能按鈕 -->
+      <div class="flex items-center gap-2">
+        <div class="bg-slate-100 p-1 rounded-xl flex items-center border border-slate-200">
+          <button id="btnViewCalendar" onclick="switchView('calendar')"
+            class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-teal-700 shadow-sm">
+            📅 月曆模式
+          </button>
+          <button id="btnViewTable" onclick="switchView('table')"
+            class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900">
+            📋 表格模式
+          </button>
+        </div>
+
+        <button onclick="openBackupModal()" title="匯出與備份"
+          class="px-2.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-medium flex items-center gap-1">
+          <span>💾</span><span class="hidden sm:inline">備份</span>
+        </button>
+
+        <button onclick="openBookingModal()"
+          class="hidden md:flex items-center gap-1.5 bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-xl text-sm font-semibold shadow-sm transition">
+          <span>＋</span> 新增預約
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-3 sm:px-6 pt-4 space-y-4">
+
+    <!-- 月份控制與統計列 -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2">
+        <button onclick="changeMonth(-1)" class="w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-center font-bold text-slate-600">‹</button>
+        <div class="min-w-[125px] text-center">
+          <span id="currentMonthLabel" class="text-base sm:text-lg font-bold text-slate-800">2026年 12月</span>
+        </div>
+        <button onclick="changeMonth(1)" class="w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-center font-bold text-slate-600">›</button>
+        <button onclick="goToday()" class="ml-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700">本月</button>
+      </div>
+
+      <!-- 關鍵數據摘要 -->
+      <div class="flex items-center gap-2 sm:gap-3 text-xs">
+        <div class="bg-teal-50 border border-teal-100 px-3 py-1.5 rounded-xl">
+          <span class="text-teal-700">本月訂單</span>
+          <strong id="statOrders" class="ml-1 text-sm text-teal-900">0</strong>
+        </div>
+        <div class="bg-amber-50 border border-amber-100 px-3 py-1.5 rounded-xl">
+          <span class="text-amber-700">已訂房晚</span>
+          <strong id="statRoomNights" class="ml-1 text-sm text-amber-900">0</strong>
+        </div>
+        <div class="bg-indigo-50 border border-indigo-100 px-3 py-1.5 rounded-xl">
+          <span class="text-indigo-700">入住人次</span>
+          <strong id="statGuests" class="ml-1 text-sm text-indigo-900">0</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 月曆模式 ==================== -->
+    <section id="calendarSection" class="space-y-3">
+      <!-- 房型篩選膠囊 -->
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1" id="roomFilterBar"></div>
+
+      <!-- 月曆本體 -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="grid grid-cols-7 bg-slate-50 border-b border-slate-200 text-center text-xs font-semibold text-slate-500 py-2">
+          <div class="text-rose-500">日</div>
+          <div>一</div>
+          <div>二</div>
+          <div>三</div>
+          <div>四</div>
+          <div>五</div>
+          <div class="text-teal-600">六</div>
+        </div>
+        <div id="calendarGrid" class="grid grid-cols-7 divide-x divide-y divide-slate-100"></div>
+      </div>
+
+      <!-- 房型圖例 -->
+      <div class="flex flex-wrap items-center gap-3 text-xs text-slate-500 px-1" id="roomLegend"></div>
+    </section>
+
+    <!-- ==================== 表格模式 ==================== -->
+    <section id="tableSection" class="hidden space-y-3">
+      <!-- 子檢視切換與搜尋 -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+          <button id="btnSubList" onclick="switchTableSubMode('list')"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-800 shadow-sm">
+            📑 預約明細表
+          </button>
+          <button id="btnSubMatrix" onclick="switchTableSubMode('matrix')"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900">
+            📊 每日房態矩陣 (5間)
+          </button>
+        </div>
+
+        <div id="listSearchWrap" class="flex items-center gap-2 w-full sm:w-auto">
+          <input id="searchInput" type="text" oninput="renderAll()" placeholder="搜尋旅客姓名、電話、房號..."
+            class="w-full sm:w-60 px-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-teal-500" />
+        </div>
+      </div>
+
+      <!-- 子檢視 1：預約明細表 -->
+      <div id="subListView" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold whitespace-nowrap">
+                <th class="py-3 px-3 sticky-col bg-slate-50 sticky-col-shadow">入住日期 / 旅客</th>
+                <th class="py-3 px-3">退房日期 (晚數)</th>
+                <th class="py-3 px-3">預訂房型</th>
+                <th class="py-3 px-3">人數</th>
+                <th class="py-3 px-3">聯絡電話</th>
+                <th class="py-3 px-3">付款狀態</th>
+                <th class="py-3 px-3">備註</th>
+                <th class="py-3 px-3 text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody id="bookingTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 子檢視 2：每日房態矩陣表 -->
+      <div id="subMatrixView" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold whitespace-nowrap">
+                <th class="py-2.5 px-3 sticky-col bg-slate-50 sticky-col-shadow min-w-[92px]">日期</th>
+                <th class="py-2.5 px-2.5 min-w-[115px] text-teal-700">201 四人房 (4)</th>
+                <th class="py-2.5 px-2.5 min-w-[115px] text-sky-700">202 雙人房 (2)</th>
+                <th class="py-2.5 px-2.5 min-w-[115px] text-indigo-700">203 雙人房 (2)</th>
+                <th class="py-2.5 px-2.5 min-w-[115px] text-amber-700">301 四人房 (4)</th>
+                <th class="py-2.5 px-2.5 min-w-[115px] text-rose-700">302 四人房 (4)</th>
+              </tr>
+            </thead>
+            <tbody id="matrixTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 手機版懸浮新增按鈕 -->
+  <button onclick="openBookingModal()"
+    class="md:hidden fixed bottom-5 right-5 z-30 bg-teal-600 active:bg-teal-700 text-white px-4 py-3 rounded-full shadow-lg font-semibold text-sm flex items-center gap-1.5">
+    <span class="text-lg leading-none">＋</span> 新增預約
+  </button>
+
+  <!-- ==================== 單日詳情彈窗 ==================== -->
+  <div id="dayDetailModal" class="fixed inset-0 bg-slate-900/50 z-40 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl shadow-xl overflow-hidden max-h-[88vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 id="dayModalTitle" class="text-base font-bold text-slate-800">2026-12-01 房況明細</h3>
+          <p id="dayModalSubtitle" class="text-xs text-slate-500 mt-0.5">點擊空房可直接新增預約</p>
+        </div>
+        <button onclick="closeDayModal()" class="w-8 h-8 rounded-full hover:bg-slate-200 text-slate-500 font-bold">✕</button>
+      </div>
+      <div id="dayModalContent" class="p-4 overflow-y-auto space-y-2.5"></div>
+      <div class="p-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-2">
+        <button onclick="closeDayModal()" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600">關閉</button>
+        <button id="dayModalAddBtn" class="px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold">＋ 新增此日預約</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 新增 / 編輯預約彈窗 ==================== -->
+  <div id="bookingModal" class="fixed inset-0 bg-slate-900/50 z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl shadow-xl overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-teal-600 text-white">
+        <h3 id="modalFormTitle" class="text-base font-bold">新增民宿預約</h3>
+        <button onclick="closeBookingModal()" class="w-8 h-8 rounded-full hover:bg-teal-700 text-white font-bold">✕</button>
+      </div>
+
+      <form id="bookingForm" onsubmit="saveBooking(event)" class="p-5 overflow-y-auto space-y-4 text-sm">
+        <input type="hidden" id="editBookingId" />
+
+        <!-- 日期區間 -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">入住日期 *</label>
+            <input type="date" id="fieldCheckIn" required onchange="onDateChange()"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-teal-500 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">退房日期 *</label>
+            <input type="date" id="fieldCheckOut" required onchange="renderRoomSelector()"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-teal-500 text-sm" />
+          </div>
+        </div>
+
+        <!-- 多選房型區塊 -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-xs font-semibold text-slate-600">選擇房型（可複選）*</label>
+            <button type="button" onclick="selectAllRooms()"
+              class="text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 px-2.5 py-1 rounded-lg border border-teal-200">
+              ✨ 全選包棟 (5間)
+            </button>
+          </div>
+          <div id="roomSelectorGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+          <p id="roomSelectionHint" class="text-[11px] text-slate-500 mt-1.5">已選 0 間・建議標準人數 0 人</p>
+        </div>
+
+        <!-- 旅客資料 -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">旅客姓名 *</label>
+            <input type="text" id="fieldGuestName" required placeholder="請輸入房客姓名"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-teal-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">入住總人數</label>
+            <input type="number" id="fieldGuests" min="1" max="30" value="4"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-teal-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">聯絡電話</label>
+            <input type="tel" id="fieldPhone" placeholder="請輸入聯絡電話"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-teal-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">訂金 / 付款狀態</label>
+            <select id="fieldStatus"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-teal-500 bg-white">
+              <option value="已付訂金">已付訂金</option>
+              <option value="全額付清">全額付清</option>
+              <option value="未付款">未付款</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">備註（入住時間、加床、包棟需求等）</label>
+          <input type="text" id="fieldNotes" placeholder="例如：預計 15:30 抵達、需嬰兒澡盆"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-teal-500" />
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+          <button type="button" onclick="closeBookingModal()"
+            class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-semibold text-xs">取消</button>
+          <button type="submit"
+            class="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs shadow-sm">儲存預約</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 備份 / 匯出彈窗 ==================== -->
+  <div id="backupModal" class="fixed inset-0 bg-slate-900/50 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-800">資料備份與匯出</h3>
+        <button onclick="closeBackupModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500 font-bold">✕</button>
+      </div>
+      <div class="p-5 space-y-3 text-xs text-slate-600">
+        <p>所有預約資料皆自動儲存在目前瀏覽器中。建議定期匯出備份檔，或匯入至 Google 試算表共用。</p>
+        <div class="grid grid-cols-1 gap-2.5 pt-1">
+          <button onclick="exportCSV()" class="w-full py-2.5 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm">
+            📥 匯出 CSV 表格（可用 Excel / Google 試算表開啟）
+          </button>
+          <button onclick="exportJSON()" class="w-full py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-sm">
+            💾 下載 JSON 完整備份檔
+          </button>
+          <label class="w-full py-2.5 px-4 rounded-xl border border-dashed border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-sm text-center cursor-pointer block">
+            📤 還原 JSON 備份檔
+            <input type="file" accept=".json" onchange="importJSON(event)" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 五間房型定義
+    const ROOMS = [
+      { id: '201', name: '201 四人房', short: '201', cap: 4, badge: 'bg-teal-100 text-teal-800 border-teal-200', dot: 'bg-teal-500' },
+      { id: '202', name: '202 雙人房', short: '202', cap: 2, badge: 'bg-sky-100 text-sky-800 border-sky-200', dot: 'bg-sky-500' },
+      { id: '203', name: '203 雙人房', short: '203', cap: 2, badge: 'bg-indigo-100 text-indigo-800 border-indigo-200', dot: 'bg-indigo-500' },
+      { id: '301', name: '301 四人房', short: '301', cap: 4, badge: 'bg-amber-100 text-amber-800 border-amber-200', dot: 'bg-amber-500' },
+      { id: '302', name: '302 四人房', short: '302', cap: 4, badge: 'bg-rose-100 text-rose-800 border-rose-200', dot: 'bg-rose-500' }
+    ];
+
+    const STORAGE_KEY = 'homestay_bookings_5rooms_v1';
+
+    // 狀態變數
+    let currentYear = 2026;
+    let currentMonth = 11; // 0-indexed: 11 = 12月
+    let activeView = 'calendar'; // 'calendar' | 'table'
+    let activeTableSubMode = 'list'; // 'list' | 'matrix'
+    let selectedRoomFilter = 'ALL'; // 'ALL' | '201' | '202' | '203' | '301' | '302'
+    let formSelectedRooms = ['201'];
+    let bookings = loadBookings();
+
+    function loadBookings() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      // 初次使用時不載入示範訂房資料
+      return [];
+    }
+
+    function persistBookings() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(bookings));
+    }
+
+    // 日期工具函式
+    function formatDateStr(y, mZero, d) {
+      const mm = String(mZero + 1).padStart(2, '0');
+      const dd = String(d).padStart(2, '0');
+      return `${y}-${mm}-${dd}`;
+    }
+
+    function addDays(dateStr, days) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dt = new Date(y, m - 1, d + days);
+      return formatDateStr(dt.getFullYear(), dt.getMonth(), dt.getDate());
+    }
+
+    function diffNights(checkIn, checkOut) {
+      const [y1, m1, d1] = checkIn.split('-').map(Number);
+      const [y2, m2, d2] = checkOut.split('-').map(Number);
+      const t1 = Date.UTC(y1, m1 - 1, d1);
+      const t2 = Date.UTC(y2, m2 - 1, d2);
+      return Math.max(1, Math.round((t2 - t1) / 86400000));
+    }
+
+    // 判斷某日某房是否入住（入住日 <= dateStr < 退房日）
+    function isDateInBooking(dateStr, bk) {
+      return dateStr >= bk.checkIn && dateStr < bk.checkOut;
+    }
+
+    function getBookingsOnDate(dateStr, roomFilter = 'ALL') {
+      return bookings.filter(bk => {
+        if (!isDateInBooking(dateStr, bk)) return false;
+        if (roomFilter === 'ALL') return true;
+        return bk.rooms.includes(roomFilter);
+      });
+    }
+
+    // 切換模式
+    function switchView(view) {
+      activeView = view;
+      const btnCal = document.getElementById('btnViewCalendar');
+      const btnTab = document.getElementById('btnViewTable');
+      const secCal = document.getElementById('calendarSection');
+      const secTab = document.getElementById('tableSection');
+
+      if (view === 'calendar') {
+        btnCal.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-teal-700 shadow-sm';
+        btnTab.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900';
+        secCal.classList.remove('hidden');
+        secTab.classList.add('hidden');
+      } else {
+        btnTab.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-teal-700 shadow-sm';
+        btnCal.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900';
+        secTab.classList.remove('hidden');
+        secCal.classList.add('hidden');
+      }
+      renderAll();
+    }
+
+    function switchTableSubMode(mode) {
+      activeTableSubMode = mode;
+      const btnList = document.getElementById('btnSubList');
+      const btnMat = document.getElementById('btnSubMatrix');
+      const subList = document.getElementById('subListView');
+      const subMat = document.getElementById('subMatrixView');
+      const searchWrap = document.getElementById('listSearchWrap');
+
+      if (mode === 'list') {
+        btnList.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-800 shadow-sm';
+        btnMat.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900';
+        subList.classList.remove('hidden');
+        subMat.classList.add('hidden');
+        searchWrap.classList.remove('hidden');
+      } else {
+        btnMat.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-800 shadow-sm';
+        btnList.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900';
+        subMat.classList.remove('hidden');
+        subList.classList.add('hidden');
+        searchWrap.classList.add('hidden');
+      }
+      renderAll();
+    }
+
+    function changeMonth(delta) {
+      currentMonth += delta;
+      if (currentMonth > 11) { currentMonth = 0; currentYear++; }
+      if (currentMonth < 0) { currentMonth = 11; currentYear--; }
+      renderAll();
+    }
+
+    function goToday() {
+      const now = new Date();
+      currentYear = now.getFullYear();
+      currentMonth = now.getMonth();
+      renderAll();
+    }
+
+    // 渲染篩選列與圖例
+    function renderRoomFiltersAndLegend() {
+      const bar = document.getElementById('roomFilterBar');
+      const options = [{ id: 'ALL', label: '全部房型 (5間)' }, ...ROOMS.map(r => ({ id: r.id, label: r.name }))];
+      bar.innerHTML = options.map(opt => {
+        const active = selectedRoomFilter === opt.id;
+        return `<button onclick="setRoomFilter('${opt.id}')"
+          class="px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition ${
+            active ? 'bg-teal-600 text-white border-teal-600 shadow-sm' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+          }">${opt.label}</button>`;
+      }).join('');
+
+      const legend = document.getElementById('roomLegend');
+      legend.innerHTML = ROOMS.map(r => `
+        <span class="inline-flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full ${r.dot}"></span>${r.name}
+        </span>
+      `).join('');
+    }
+
+    function setRoomFilter(id) {
+      selectedRoomFilter = id;
+      renderAll();
+    }
+
+    // 更新本月統計
+    function updateStats() {
+      const monthPrefix = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`;
+      const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+
+      const monthBookings = bookings.filter(bk => {
+        const endStay = addDays(bk.checkOut, -1);
+        return bk.checkIn.startsWith(monthPrefix) || endStay.startsWith(monthPrefix) ||
+          (bk.checkIn < `${monthPrefix}-01` && bk.checkOut > `${monthPrefix}-${String(daysInMonth).padStart(2, '0')}`);
+      });
+
+      let roomNights = 0;
+      for (let d = 1; d <= daysInMonth; d++) {
+        const ds = formatDateStr(currentYear, currentMonth, d);
+        bookings.forEach(bk => {
+          if (isDateInBooking(ds, bk)) roomNights += bk.rooms.length;
+        });
+      }
+
+      const totalGuests = monthBookings.reduce((sum, bk) => sum + (Number(bk.guests) || 0), 0);
+      document.getElementById('statOrders').textContent = monthBookings.length;
+      document.getElementById('statRoomNights').textContent = roomNights;
+      document.getElementById('statGuests').textContent = totalGuests;
+    }
+
+    // 渲染月曆
+    function renderCalendar() {
+      const grid = document.getElementById('calendarGrid');
+      const firstDay = new Date(currentYear, currentMonth, 1).getDay();
+      const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+      const todayStr = formatDateStr(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+
+      let cells = '';
+      for (let i = 0; i < firstDay; i++) {
+        cells += `<div class="min-h-[96px] sm:min-h-[118px] bg-slate-50/70 p-1.5"></div>`;
+      }
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dateStr = formatDateStr(currentYear, currentMonth, d);
+        const isToday = dateStr === todayStr;
+        const dayBookings = getBookingsOnDate(dateStr, selectedRoomFilter);
+
+        // 計算當日已訂房間對照表
+        const roomMap = {};
+        dayBookings.forEach(bk => {
+          bk.rooms.forEach(rId => { roomMap[rId] = bk; });
+        });
+
+        let statusBadge = '';
+        let listHtml = '';
+
+        if (selectedRoomFilter === 'ALL') {
+          const bookedCount = Object.keys(roomMap).length;
+          const freeCount = ROOMS.length - bookedCount;
+          if (freeCount === 0) {
+            statusBadge = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">滿房</span>`;
+          } else {
+            statusBadge = `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">剩${freeCount}間</span>`;
+          }
+
+          listHtml = ROOMS.map(r => {
+            const bk = roomMap[r.id];
+            if (!bk) return '';
+            const multiTag = bk.rooms.length > 1 ? `(${bk.rooms.length}間)` : '';
+            return `<div class="text-[10px] sm:text-[11px] leading-tight px-1.5 py-0.5 rounded border truncate ${r.badge}">
+              <strong>${r.short}</strong> ${escapeHtml(bk.guestName)}${multiTag}
+            </div>`;
+          }).join('');
+        } else {
+          const bk = roomMap[selectedRoomFilter];
+          const roomObj = ROOMS.find(r => r.id === selectedRoomFilter);
+          if (bk) {
+            statusBadge = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">已訂</span>`;
+            listHtml = `<div class="text-[11px] leading-snug px-1.5 py-1 rounded border ${roomObj.badge} font-medium break-all">
+              ${escapeHtml(bk.guestName)}
+              <div class="text-[10px] opacity-80">${bk.guests}人・${bk.status}</div>
+            </div>`;
+          } else {
+            statusBadge = `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">空房</span>`;
+          }
+        }
+
+        cells += `
+          <div onclick="openDayModal('${dateStr}')"
+            class="min-h-[96px] sm:min-h-[120px] p-1 sm:p-1.5 bg-white hover:bg-teal-50/40 cursor-pointer transition flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between gap-1 mb-1">
+                <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
+                  isToday ? 'bg-teal-600 text-white' : 'text-slate-700'
+                }">${d}</span>
+                ${statusBadge}
+              </div>
+              <div class="space-y-0.5">${listHtml}</div>
+            </div>
+          </div>`;
+      }
+
+      grid.innerHTML = cells;
+    }
+
+    // 渲染表格明細
+    function renderTableList() {
+      const tbody = document.getElementById('bookingTableBody');
+      const keyword = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+
+      const sorted = [...bookings].sort((a, b) => a.checkIn.localeCompare(b.checkIn));
+      const filtered = sorted.filter(bk => {
+        if (!keyword) return true;
+        return bk.guestName.toLowerCase().includes(keyword) ||
+          (bk.phone || '').toLowerCase().includes(keyword) ||
+          bk.rooms.join(',').includes(keyword) ||
+          (bk.notes || '').toLowerCase().includes(keyword);
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-slate-400 text-sm">尚無符合條件的預約紀錄</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(bk => {
+        const nights = diffNights(bk.checkIn, bk.checkOut);
+        const roomBadges = bk.rooms.map(rId => {
+          const r = ROOMS.find(item => item.id === rId);
+          return `<span class="inline-block px-2 py-0.5 rounded-md text-xs font-semibold border mr-1 mb-0.5 ${r ? r.badge : 'bg-slate-100'}">${r ? r.name : rId}</span>`;
+        }).join('');
+
+        const isFullHouse = bk.rooms.length === ROOMS.length;
+        const statusColor = bk.status === '全額付清'
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : bk.status === '已付訂金'
+          ? 'bg-amber-50 text-amber-700 border-amber-200'
+          : 'bg-rose-50 text-rose-700 border-rose-200';
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-3 px-3 sticky-col bg-white sticky-col-shadow whitespace-nowrap">
+              <div class="font-bold text-slate-800">${bk.checkIn}</div>
+              <div class="text-xs font-semibold text-teal-700 flex items-center gap-1 mt-0.5">
+                <span>${escapeHtml(bk.guestName)}</span>
+                ${isFullHouse ? '<span class="px-1.5 py-0.2 rounded bg-purple-100 text-purple-700 text-[10px]">包棟</span>' : ''}
+              </div>
+            </td>
+            <td class="py-3 px-3 whitespace-nowrap text-slate-600">
+              <div>${bk.checkOut}</div>
+              <span class="text-[11px] text-slate-400">共 ${nights} 晚</span>
+            </td>
+            <td class="py-3 px-3 min-w-[165px]">${roomBadges}</td>
+            <td class="py-3 px-3 whitespace-nowrap font-medium text-slate-700">${bk.guests} 人</td>
+            <td class="py-3 px-3 whitespace-nowrap text-slate-600">
+              ${bk.phone ? `<a href="tel:${bk.phone}" class="text-teal-700 underline">${escapeHtml(bk.phone)}</a>` : '-'}
+            </td>
+            <td class="py-3 px-3 whitespace-nowrap">
+              <select onchange="quickUpdateStatus('${bk.id}', this.value)"
+                class="px-2 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${statusColor}">
+                <option value="已付訂金" ${bk.status === '已付訂金' ? 'selected' : ''}>已付訂金</option>
+                <option value="全額付清" ${bk.status === '全額付清' ? 'selected' : ''}>全額付清</option>
+                <option value="未付款" ${bk.status === '未付款' ? 'selected' : ''}>未付款</option>
+              </select>
+            </td>
+            <td class="py-3 px-3 text-slate-500 max-w-[180px] truncate" title="${escapeHtml(bk.notes || '')}">
+              ${escapeHtml(bk.notes || '-')}
+            </td>
+            <td class="py-3 px-3 whitespace-nowrap text-right space-x-1">
+              <button onclick="openBookingModal('${bk.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium">編輯</button>
+              <button onclick="deleteBooking('${bk.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-medium">刪除</button>
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    // 渲染每日房態矩陣表
+    function renderMatrixTable() {
+      const tbody = document.getElementById('matrixTableBody');
+      const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+      const weekNames = ['日', '一', '二', '三', '四', '五', '六'];
+
+      let rows = '';
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dateStr = formatDateStr(currentYear, currentMonth, d);
+        const dow = new Date(currentYear, currentMonth, d).getDay();
+        const isWeekend = dow === 0 || dow === 6;
+
+        const roomCells = ROOMS.map(r => {
+          const matched = bookings.find(bk => isDateInBooking(dateStr, bk) && bk.rooms.includes(r.id));
+          if (matched) {
+            const multi = matched.rooms.length > 1 ? `<span class="text-[10px] opacity-75">(${matched.rooms.length}房)</span>` : '';
+            return `<td onclick="openBookingModal('${matched.id}')" class="p-1.5 cursor-pointer">
+              <div class="px-2 py-1.5 rounded-lg border text-xs font-semibold truncate ${r.badge}">
+                ${escapeHtml(matched.guestName)} ${multi}
+              </div>
+            </td>`;
+          } else {
+            return `<td onclick="openBookingModal(null, '${dateStr}', ['${r.id}'])" class="p-1.5 cursor-pointer">
+              <div class="px-2 py-1.5 rounded-lg border border-dashed border-slate-200 text-slate-400 hover:border-teal-400 hover:text-teal-700 text-[11px] text-center transition">
+                + 空房可訂
+              </div>
+            </td>`;
+          }
+        }).join('');
+
+        rows += `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2 px-3 sticky-col bg-white sticky-col-shadow whitespace-nowrap font-semibold ${isWeekend ? 'text-rose-600' : 'text-slate-700'}">
+              ${String(currentMonth + 1).padStart(2, '0')}/${String(d).padStart(2, '0')} (${weekNames[dow]})
+            </td>
+            ${roomCells}
+          </tr>`;
+      }
+      tbody.innerHTML = rows;
+    }
+
+    // 單日詳情彈窗
+    function openDayModal(dateStr) {
+      const modal = document.getElementById('dayDetailModal');
+      document.getElementById('dayModalTitle').textContent = `${dateStr} 房況總覽`;
+      const dayBookings = getBookingsOnDate(dateStr, 'ALL');
+
+      const roomMap = {};
+      dayBookings.forEach(bk => bk.rooms.forEach(rId => { roomMap[rId] = bk; }));
+
+      const content = document.getElementById('dayModalContent');
+      content.innerHTML = ROOMS.map(r => {
+        const bk = roomMap[r.id];
+        if (bk) {
+          return `
+            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded text-xs font-bold border ${r.badge}">${r.name}</span>
+                  <span class="font-bold text-slate-800">${escapeHtml(bk.guestName)}</span>
+                  <span class="text-xs text-slate-500">(${bk.guests}人)</span>
+                </div>
+                <div class="text-xs text-slate-500 mt-1">
+                  ${bk.checkIn} 入住 → ${bk.checkOut} 退房・${bk.status} ${bk.notes ? `・${escapeHtml(bk.notes)}` : ''}
+                </div>
+              </div>
+              <button onclick="closeDayModal(); openBookingModal('${bk.id}')"
+                class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 shrink-0">
+                編輯
+              </button>
+            </div>`;
+        } else {
+          return `
+            <div class="p-3 rounded-xl border border-dashed border-emerald-200 bg-emerald-50/40 flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded text-xs font-bold border ${r.badge}">${r.name}</span>
+                <span class="text-xs font-semibold text-emerald-700">空房可預訂</span>
+              </div>
+              <button onclick="closeDayModal(); openBookingModal(null, '${dateStr}', ['${r.id}'])"
+                class="px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-semibold">
+                ＋ 預訂此房
+              </button>
+            </div>`;
+        }
+      }).join('');
+
+      document.getElementById('dayModalAddBtn').onclick = () => {
+        closeDayModal();
+        openBookingModal(null, dateStr);
+      };
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeDayModal() {
+      const modal = document.getElementById('dayDetailModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // 新增 / 編輯預約表單
+    function openBookingModal(bookingId = null, presetDate = null, presetRooms = null) {
+      const modal = document.getElementById('bookingModal');
+      document.getElementById('editBookingId').value = bookingId || '';
+
+      if (bookingId) {
+        const bk = bookings.find(item => item.id === bookingId);
+        if (!bk) return;
+        document.getElementById('modalFormTitle').textContent = '編輯民宿預約';
+        document.getElementById('fieldCheckIn').value = bk.checkIn;
+        document.getElementById('fieldCheckOut').value = bk.checkOut;
+        document.getElementById('fieldGuestName').value = bk.guestName;
+        document.getElementById('fieldGuests').value = bk.guests;
+        document.getElementById('fieldPhone').value = bk.phone || '';
+        document.getElementById('fieldStatus').value = bk.status;
+        document.getElementById('fieldNotes').value = bk.notes || '';
+        formSelectedRooms = [...bk.rooms];
+      } else {
+        document.getElementById('modalFormTitle').textContent = '新增民宿預約';
+        const baseDate = presetDate || formatDateStr(currentYear, currentMonth, 1);
+        document.getElementById('fieldCheckIn').value = baseDate;
+        document.getElementById('fieldCheckOut').value = addDays(baseDate, 1);
+        document.getElementById('fieldGuestName').value = '';
+        document.getElementById('fieldPhone').value = '';
+        document.getElementById('fieldStatus').value = '已付訂金';
+        document.getElementById('fieldNotes').value = '';
+        formSelectedRooms = presetRooms ? [...presetRooms] : ['201'];
+        syncDefaultGuestsFromRooms();
+      }
+
+      renderRoomSelector();
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeBookingModal() {
+      const modal = document.getElementById('bookingModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function onDateChange() {
+      const ci = document.getElementById('fieldCheckIn').value;
+      const co = document.getElementById('fieldCheckOut').value;
+      if (ci && (!co || co <= ci)) {
+        document.getElementById('fieldCheckOut').value = addDays(ci, 1);
+      }
+      renderRoomSelector();
+    }
+
+    function toggleFormRoom(roomId) {
+      if (formSelectedRooms.includes(roomId)) {
+        formSelectedRooms = formSelectedRooms.filter(id => id !== roomId);
+      } else {
+        formSelectedRooms.push(roomId);
+      }
+      syncDefaultGuestsFromRooms();
+      renderRoomSelector();
+    }
+
+    function selectAllRooms() {
+      formSelectedRooms = ROOMS.map(r => r.id);
+      syncDefaultGuestsFromRooms();
+      renderRoomSelector();
+    }
+
+    function syncDefaultGuestsFromRooms() {
+      const totalCap = formSelectedRooms.reduce((sum, rId) => {
+        const r = ROOMS.find(item => item.id === rId);
+        return sum + (r ? r.cap : 0);
+      }, 0);
+      if (totalCap > 0) {
+        document.getElementById('fieldGuests').value = totalCap;
+      }
+    }
+
+    function findConflictBooking(roomId, checkIn, checkOut, ignoreId) {
+      return bookings.find(bk => {
+        if (bk.id === ignoreId) return false;
+        if (!bk.rooms.includes(roomId)) return false;
+        return checkIn < bk.checkOut && checkOut > bk.checkIn;
+      });
+    }
+
+    function renderRoomSelector() {
+      const grid = document.getElementById('roomSelectorGrid');
+      const ci = document.getElementById('fieldCheckIn').value;
+      const co = document.getElementById('fieldCheckOut').value;
+      const ignoreId = document.getElementById('editBookingId').value;
+
+      grid.innerHTML = ROOMS.map(r => {
+        const selected = formSelectedRooms.includes(r.id);
+        const conflict = (ci && co && co > ci) ? findConflictBooking(r.id, ci, co, ignoreId) : null;
+
+        let statusTag = `<span class="text-[11px] font-semibold text-emerald-600">空房</span>`;
+        if (conflict) {
+          statusTag = `<span class="text-[11px] font-semibold text-rose-600">⚠️ 已訂:${escapeHtml(conflict.guestName)}</span>`;
+        }
+
+        return `
+          <div onclick="toggleFormRoom('${r.id}')"
+            class="p-2.5 rounded-xl border cursor-pointer transition flex items-center justify-between ${
+              selected ? 'border-teal-600 bg-teal-50/70 ring-1 ring-teal-600' : 'border-slate-200 bg-white hover:bg-slate-50'
+            }">
+            <div class="flex items-center gap-2">
+              <input type="checkbox" ${selected ? 'checked' : ''} class="accent-teal-600 pointer-events-none" />
+              <span class="font-bold text-xs text-slate-800">${r.name}</span>
+            </div>
+            ${statusTag}
+          </div>`;
+      }).join('');
+
+      const totalCap = formSelectedRooms.reduce((sum, rId) => {
+        const r = ROOMS.find(item => item.id === rId);
+        return sum + (r ? r.cap : 0);
+      }, 0);
+      document.getElementById('roomSelectionHint').textContent =
+        `已選 ${formSelectedRooms.length} 間（${formSelectedRooms.join('、') || '無'}）・標準容納 ${totalCap} 人`;
+    }
+
+    function saveBooking(e) {
+      e.preventDefault();
+      const id = document.getElementById('editBookingId').value;
+      const checkIn = document.getElementById('fieldCheckIn').value;
+      const checkOut = document.getElementById('fieldCheckOut').value;
+      const guestName = document.getElementById('fieldGuestName').value.trim();
+      const guests = Number(document.getElementById('fieldGuests').value) || 1;
+      const phone = document.getElementById('fieldPhone').value.trim();
+      const status = document.getElementById('fieldStatus').value;
+      const notes = document.getElementById('fieldNotes').value.trim();
+
+      if (checkOut <= checkIn) {
+        alert('退房日期必須晚於入住日期！');
+        return;
+      }
+      if (formSelectedRooms.length === 0) {
+        alert('請至少選擇一間房型！');
+        return;
+      }
+
+      // 檢查重疊訂房提醒
+      const conflicts = [];
+      formSelectedRooms.forEach(rId => {
+        const c = findConflictBooking(rId, checkIn, checkOut, id);
+        if (c) conflicts.push(`${rId} 房（已由「${c.guestName}」預訂）`);
+      });
+
+      if (conflicts.length > 0) {
+        const ok = confirm(`⚠️ 偵測到以下房型在該時段已有預約：
+${conflicts.join('
+')}
+
+確定仍要儲存嗎？`);
+        if (!ok) return;
+      }
+
+      // 依 ROOMS 順序排序選中房型
+      const orderedRooms = ROOMS.map(r => r.id).filter(rId => formSelectedRooms.includes(rId));
+
+      const record = {
+        id: id || ('bk_' + Date.now()),
+        guestName,
+        rooms: orderedRooms,
+        checkIn,
+        checkOut,
+        guests,
+        phone,
+        status,
+        notes
+      };
+
+      if (id) {
+        bookings = bookings.map(item => item.id === id ? record : item);
+      } else {
+        bookings.push(record);
+      }
+
+      persistBookings();
+      closeBookingModal();
+      renderAll();
+    }
+
+    function quickUpdateStatus(id, newStatus) {
+      bookings = bookings.map(bk => bk.id === id ? { ...bk, status: newStatus } : bk);
+      persistBookings();
+      renderAll();
+    }
+
+    function deleteBooking(id) {
+      const bk = bookings.find(item => item.id === id);
+      if (!bk) return;
+      if (!confirm(`確定要刪除「${bk.guestName}」（${bk.checkIn}）的預約嗎？`)) return;
+      bookings = bookings.filter(item => item.id !== id);
+      persistBookings();
+      renderAll();
+    }
+
+    // 備份與匯出
+    function openBackupModal() {
+      const m = document.getElementById('backupModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeBackupModal() {
+      const m = document.getElementById('backupModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function exportCSV() {
+      const headers = ['入住日期', '退房日期', '晚數', '旅客名稱', '預訂房型', '人數', '聯絡電話', '付款狀態', '備註'];
+      const sorted = [...bookings].sort((a, b) => a.checkIn.localeCompare(b.checkIn));
+      const rows = sorted.map(bk => [
+        bk.checkIn,
+        bk.checkOut,
+        diffNights(bk.checkIn, bk.checkOut),
+        `"${(bk.guestName || '').replace(/"/g, '""')}"`,
+        `"${bk.rooms.join('、')}"`,
+        bk.guests,
+        `"${(bk.phone || '').replace(/"/g, '""')}"`,
+        bk.status,
+        `"${(bk.notes || '').replace(/"/g, '""')}"`
+      ].join(','));
+
+      const csvContent = '﻿' + [headers.join(','), ...rows].join('
+');
+      downloadBlob(csvContent, `民宿預約表_${currentYear}_${String(currentMonth + 1).padStart(2, '0')}.csv`, 'text/csv;charset=utf-8;');
+    }
+
+    function exportJSON() {
+      const jsonStr = JSON.stringify(bookings, null, 2);
+      downloadBlob(jsonStr, `民宿預約備份_${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+    }
+
+    function importJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!Array.isArray(parsed)) throw new Error('格式錯誤');
+          bookings = parsed;
+          persistBookings();
+          closeBackupModal();
+          renderAll();
+          alert(`成功還原 ${bookings.length} 筆預約資料！`);
+        } catch (err) {
+          alert('備份檔格式不正確，無法匯入。');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function downloadBlob(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderAll() {
+      document.getElementById('currentMonthLabel').textContent = `${currentYear}年 ${currentMonth + 1}月`;
+      renderRoomFiltersAndLegend();
+      updateStats();
+      renderCalendar();
+      renderTableList();
+      renderMatrixTable();
+    }
+
+    // 初始化
+    renderAll();
+  </script>
+</body>
+</html>
