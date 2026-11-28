@@ -345,7 +345,13 @@
     function loadBookings() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) return validateBookings(JSON.parse(raw));
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const demoIds = ['bk_demo_1', 'bk_demo_2', 'bk_demo_3'];
+          const cleaned = validateBookings(Array.isArray(parsed) ? parsed.filter(b => !b || !demoIds.includes(b.id)) : parsed);
+          if (cleaned.length !== parsed.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
+          return cleaned;
+        }
       } catch (e) { alert('無法讀取原有訂房資料，為避免覆蓋，已停用儲存。'); storageReadFailed = true; }
       // 初次使用時不載入示範訂房資料
       return [];
