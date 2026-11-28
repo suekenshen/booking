@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>民宿預約管理系統（五房版）</title>
+  <title>民宿預約管理系統（五房版） V1.1</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap');
@@ -136,6 +136,7 @@
         </div>
 
         <div id="listSearchWrap" class="flex items-center gap-2 w-full sm:w-auto">
+          <label class="text-xs whitespace-nowrap"><input type="checkbox" id="listMonthOnly" onchange="renderAll()"> 僅本月</label>
           <input id="searchInput" type="text" oninput="renderAll()" placeholder="搜尋旅客姓名、電話、房號..."
             class="w-full sm:w-60 px-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-teal-500" />
         </div>
@@ -331,25 +332,50 @@
     const STORAGE_KEY = 'homestay_bookings_5rooms_v1';
 
     // 狀態變數
-    let currentYear = 2026;
-    let currentMonth = 11; // 0-indexed: 11 = 12月
+    const initialDate = new Date();
+    let currentYear = initialDate.getFullYear();
+    let currentMonth = initialDate.getMonth();
     let activeView = 'calendar'; // 'calendar' | 'table'
     let activeTableSubMode = 'list'; // 'list' | 'matrix'
     let selectedRoomFilter = 'ALL'; // 'ALL' | '201' | '202' | '203' | '301' | '302'
     let formSelectedRooms = ['201'];
+    let storageReadFailed = false;
     let bookings = loadBookings();
 
     function loadBookings() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) return JSON.parse(raw);
-      } catch (e) {}
+        if (raw) return validateBookings(JSON.parse(raw));
+      } catch (e) { alert('無法讀取原有訂房資料，為避免覆蓋，已停用儲存。'); storageReadFailed = true; }
       // 初次使用時不載入示範訂房資料
       return [];
     }
 
-    function persistBookings() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(bookings));
+    function validateBookings(items) {
+      if (!Array.isArray(items)) throw Error('格式錯誤');
+      const ids = new Set();
+      const validDate = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0,10) === s;
+      return items.map(b => {
+        if (!b || typeof b.id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(b.id) || ids.has(b.id) ||
+          typeof b.guestName !== 'string' || !b.guestName.trim() || !validDate(b.checkIn) || !validDate(b.checkOut) || b.checkOut <= b.checkIn ||
+          !Array.isArray(b.rooms) || !b.rooms.length || new Set(b.rooms).size !== b.rooms.length || !b.rooms.every(id => ROOMS.some(r => r.id === id)) ||
+          !Number.isInteger(Number(b.guests)) || Number(b.guests) < 1 || !['未付款','已付訂金','全額付清'].includes(b.status) ||
+          (b.phone != null && typeof b.phone !== 'string') || (b.notes != null && typeof b.notes !== 'string')) throw Error('訂房資料格式錯誤');
+        ids.add(b.id);
+        return {...b, guests:Number(b.guests), phone:b.phone || '', notes:b.notes || ''};
+      });
+    }
+
+    function persistBookings(next) {
+      try {
+        if (storageReadFailed) throw Error('原始資料讀取失敗');
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        bookings = next;
+        return true;
+      } catch (e) {
+        alert('儲存失敗，原有資料未變更。請檢查瀏覽器儲存空間或備份資料。');
+        return false;
+      }
     }
 
     // 日期工具函式
@@ -578,6 +604,7 @@
 
       const sorted = [...bookings].sort((a, b) => a.checkIn.localeCompare(b.checkIn));
       const filtered = sorted.filter(bk => {
+        if (document.getElementById('listMonthOnly').checked && !(bk.checkIn < formatDateStr(currentMonth === 11 ? currentYear + 1 : currentYear, (currentMonth + 1) % 12, 1) && bk.checkOut > formatDateStr(currentYear, currentMonth, 1))) return false;
         if (!keyword) return true;
         return bk.guestName.toLowerCase().includes(keyword) ||
           (bk.phone || '').toLowerCase().includes(keyword) ||
@@ -620,7 +647,7 @@
             <td class="py-3 px-3 min-w-[165px]">${roomBadges}</td>
             <td class="py-3 px-3 whitespace-nowrap font-medium text-slate-700">${bk.guests} 人</td>
             <td class="py-3 px-3 whitespace-nowrap text-slate-600">
-              ${bk.phone ? `<a href="tel:${bk.phone}" class="text-teal-700 underline">${escapeHtml(bk.phone)}</a>` : '-'}
+              ${bk.phone ? `<a href="tel:${escapeHtml(bk.phone.replace(/[^0-9+*#()-]/g, ''))}" class="text-teal-700 underline">${escapeHtml(bk.phone)}</a>` : '-'}
             </td>
             <td class="py-3 px-3 whitespace-nowrap">
               <select onchange="quickUpdateStatus('${bk.id}', this.value)"
@@ -873,6 +900,7 @@
       const status = document.getElementById('fieldStatus').value;
       const notes = document.getElementById('fieldNotes').value.trim();
 
+      if (!guestName || !checkIn || !checkOut || !Number.isInteger(guests) || guests < 1) { alert('請確認姓名、日期及人數。'); return; }
       if (checkOut <= checkIn) {
         alert('退房日期必須晚於入住日期！');
         return;
@@ -890,12 +918,8 @@
       });
 
       if (conflicts.length > 0) {
-        const ok = confirm(`⚠️ 偵測到以下房型在該時段已有預約：
-${conflicts.join('
-')}
-
-確定仍要儲存嗎？`);
-        if (!ok) return;
+        alert('房型已有預約，無法重複訂房：\n' + conflicts.join('\n'));
+        return;
       }
 
       // 依 ROOMS 順序排序選中房型
@@ -913,20 +937,14 @@ ${conflicts.join('
         notes
       };
 
-      if (id) {
-        bookings = bookings.map(item => item.id === id ? record : item);
-      } else {
-        bookings.push(record);
-      }
-
-      persistBookings();
+      const next = id ? bookings.map(item => item.id === id ? record : item) : [...bookings, record];
+      if (!persistBookings(next)) return;
       closeBookingModal();
       renderAll();
     }
 
     function quickUpdateStatus(id, newStatus) {
-      bookings = bookings.map(bk => bk.id === id ? { ...bk, status: newStatus } : bk);
-      persistBookings();
+      if (!persistBookings(bookings.map(bk => bk.id === id ? { ...bk, status: newStatus } : bk))) { renderAll(); return; }
       renderAll();
     }
 
@@ -934,8 +952,7 @@ ${conflicts.join('
       const bk = bookings.find(item => item.id === id);
       if (!bk) return;
       if (!confirm(`確定要刪除「${bk.guestName}」（${bk.checkIn}）的預約嗎？`)) return;
-      bookings = bookings.filter(item => item.id !== id);
-      persistBookings();
+      if (!persistBookings(bookings.filter(item => item.id !== id))) return;
       renderAll();
     }
 
@@ -967,8 +984,7 @@ ${conflicts.join('
         `"${(bk.notes || '').replace(/"/g, '""')}"`
       ].join(','));
 
-      const csvContent = '﻿' + [headers.join(','), ...rows].join('
-');
+      const csvContent = '﻿' + [headers.join(','), ...rows].join('\n');
       downloadBlob(csvContent, `民宿預約表_${currentYear}_${String(currentMonth + 1).padStart(2, '0')}.csv`, 'text/csv;charset=utf-8;');
     }
 
@@ -984,9 +1000,10 @@ ${conflicts.join('
       reader.onload = function(e) {
         try {
           const parsed = JSON.parse(e.target.result);
-          if (!Array.isArray(parsed)) throw new Error('格式錯誤');
-          bookings = parsed;
-          persistBookings();
+          const next = validateBookings(parsed);
+          if (next.some((a,i) => next.slice(i+1).some(b => a.checkIn < b.checkOut && b.checkIn < a.checkOut && a.rooms.some(room => b.rooms.includes(room))))) throw Error('重複訂房');
+          if (!confirm(`還原將取代目前 ${bookings.length} 筆資料，確定繼續？`)) return;
+          if (!persistBookings(next)) return;
           closeBackupModal();
           renderAll();
           alert(`成功還原 ${bookings.length} 筆預約資料！`);
